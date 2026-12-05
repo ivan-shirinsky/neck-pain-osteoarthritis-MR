@@ -1,0 +1,84 @@
+#+TITLE: Second revision: Mode-based MR confidence intervals
+#+PROPERTY: header-args:R :tangle mode_ci_adjustment.R
+#+PROPERTY: header-args:R+ :dir .. :exports both
+
+* Confidence interval adjustment
+Following peer review, 95% confidence intervals for simple and weighted mode estimators were recalculated using Student's t-distribution with K - 1 degrees of freedom, where K is the number of instruments used in each analysis. Point estimates, standard errors and P values remain unchanged.
+
+#+begin_src R :results output
+src <- "data/processed/revision_2"
+raw <- readRDS(file.path(src, "combined_results_with_se_sorted_renamed.rds"))
+res <- readRDS(file.path(src, "combined_results_with_OR_doubling.rds"))
+mr <- readRDS(file.path(src, "main_mr_results.rds"))
+key <- function(e, o, m) paste(e, o, m, sep = "|")
+stopifnot(identical(raw[1:3], res[1:3]))
+i <- raw$Method %in% c("Simple mode", "Weighted mode")
+j <- match(key(raw$Exposure[i], raw$Outcome[i], raw$Method[i]),
+           key(mr$exposure, mr$outcome, mr$method))
+K <- mr$nsnp[j]
+stopifnot(sum(i) == 12, !anyNA(K), all(K > 1),
+          isTRUE(all.equal(raw$P_value[i],
+            2 * pt(-abs(raw$Beta[i] / raw$SE[i]), df = K - 1))))
+q <- qt(0.975, K - 1)
+lo <- exp((raw$Beta[i] - q * raw$SE[i]) * log(2))
+hi <- exp((raw$Beta[i] + q * raw$SE[i]) * log(2))
+stopifnot(all((lo > 1 | hi < 1) == (raw$P_value[i] < 0.05)))
+res$OR_LCI[i] <- round(lo, 2)
+res$OR_UCI[i] <- round(hi, 2)
+dir.create("results", showWarnings = FALSE)
+saveRDS(res, "results/combined_results_revised.rds")
+write.csv(res, "results/combined_results_revised.csv", row.names = FALSE)
+print(data.frame(res[i, ], K = K))
+#+end_src
+
+#+RESULTS:
+#+begin_example
+   Exposure Outcome        Method OR_doubling OR_LCI OR_UCI P_value   K
+3      neck    knee   Simple mode        1.20   1.01   1.41   0.038   7
+4      neck    knee Weighted mode        1.20   1.02   1.40   0.033   7
+10     neck    hand   Simple mode        1.41   0.95   2.08   0.074   7
+11     neck    hand Weighted mode        1.37   0.94   2.02   0.089   7
+17     neck     hip   Simple mode        1.25   1.04   1.51   0.027   7
+18     neck     hip Weighted mode        1.22   1.01   1.48   0.044   7
+24     knee    neck   Simple mode        1.12   0.99   1.27    0.08 128
+25     knee    neck Weighted mode        1.04   0.92   1.18   0.516 128
+31     hand    neck   Simple mode        1.11   0.97   1.28   0.123  18
+32     hand    neck Weighted mode        1.11   0.97   1.27   0.123  18
+37      hip    neck   Simple mode        1.07   0.96   1.19   0.245 128
+38      hip    neck Weighted mode        0.95   0.87   1.05   0.321 128
+#+end_example
+
+* Figures 1 and 2
+#+begin_src R :results output
+library(forestploter)
+library(grid)
+res <- readRDS("results/combined_results_revised.rds")
+labels <- c(neck = "Neck pain", knee = "Knee OA", hand = "Hand OA", hip = "Hip OA")
+make_plot <- function(d, filename, limits, ticks) {
+  comparison <- paste(labels[as.character(d$Exposure)], "→", labels[as.character(d$Outcome)])
+  comparison[duplicated(comparison)] <- ""
+  tab <- data.frame("Exposure → Outcome" = comparison, Method = d$Method,
+                    " " = strrep(" ", 20),
+                    "OR (95% CI)" = sprintf("%.2f (%.2f to %.2f)", d$OR_doubling, d$OR_LCI, d$OR_UCI),
+                    "P value " = d$P_value, check.names = FALSE)
+  p <- forest(tab, est = d$OR_doubling, lower = d$OR_LCI, upper = d$OR_UCI,
+              is_summary = d$Method == "", ci_column = 3, ref_line = 1,
+              xlim = limits, ticks_at = ticks, box_size = 0.2,
+              text_size = 3.5, lineheight = unit(1.2, "cm"),
+              colgap = unit(20, "mm"), clip = FALSE,
+              gp = gpar(mar = c(3, 3, 3, 1)))
+  png(filename, res = 300, width = 9.5, height = 7.5, units = "in")
+  print(p)
+  dev.off()
+}
+make_plot(subset(res, Exposure == "neck" & Outcome %in% c("knee", "hand", "hip")),
+          "results/neck_to_oa_forest_revised.png", c(0.4, 2.5), c(0.5, 1, 1.5, 2, 2.5))
+make_plot(subset(res, Outcome == "neck" & Exposure %in% c("knee", "hand", "hip")),
+          "results/oa_to_neck_forest_revised.png", c(0.7, 1.3), c(0.7, 1, 1.3))
+#+end_src
+
+#+RESULTS:
+: pdf 
+:   2 
+: pdf 
+:   2 

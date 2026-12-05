@@ -243,3 +243,20 @@ The original GWAS datasets should be obtained from their respective sources in a
 
 
 The analytical code and prepared datasets are available for reproducibility purposes. 
+
+## Second peer-review revision (December 2026)
+
+Following peer review, the 95% confidence intervals for the
+simple and weighted mode estimators were recalculated using
+Student's t-distribution with K − 1 degrees of freedom to
+ensure consistency with the corresponding P values.
+
+- Analysis code: `R/mode_ci_adjustment.org`
+- Input data: `data/processed/revision_2/`
+
+The Org-mode notebook contains the R code for recalculating
+confidence intervals and generating the updated Figures 1 and 2.
+Generated files are saved in the `results/` directory.
+
+Point estimates, standard errors, P values, and study
+conclusions remain unchanged. The original analysis is preserved.
